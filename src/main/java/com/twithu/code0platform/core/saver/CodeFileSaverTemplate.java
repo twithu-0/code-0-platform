@@ -3,6 +3,7 @@ package com.twithu.code0platform.core.saver;
 import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
+import com.twithu.code0platform.constant.AppConstant;
 import com.twithu.code0platform.exception.BusinessException;
 import com.twithu.code0platform.exception.ErrorCode;
 import com.twithu.code0platform.model.enums.CodeGenTypeEnum;
@@ -18,13 +19,13 @@ import java.nio.charset.StandardCharsets;
 public abstract class CodeFileSaverTemplate<T> {
 
     //文件保存的根目录
-    protected static final String FILE_SAVE_ROOT_DIR = System.getProperty("user.dir") + "/tmp/code_output";
+    protected static final String FILE_SAVE_ROOT_DIR = AppConstant.CODE_OUTPUT_ROOT_DIR;
 
-    public final File saveCode(T result){
+    public final File saveCode(T result, Long appId){
         // 验证输入
         validateInput(result);
         // 构建唯一目录
-        String baseDirPath = buildUniqueDir();
+        String baseDirPath = buildUniqueDir(appId);
         // 保存文件（子类提供实现）
         saveFiles(result, baseDirPath);
         // 返回保存目录文件对象
@@ -37,9 +38,9 @@ public abstract class CodeFileSaverTemplate<T> {
         }
     }
 
-    protected final String buildUniqueDir() {
+    protected final String buildUniqueDir(Long appId) {
         String codeType = getCodeType().getValue();
-        String uniqueDirName = FILE_SAVE_ROOT_DIR + File.separator + codeType + "_" + IdUtil.getSnowflakeNextIdStr();
+        String uniqueDirName = FILE_SAVE_ROOT_DIR + File.separator + codeType + "_" + appId;
         FileUtil.mkdir(uniqueDirName);
         return uniqueDirName;
     }

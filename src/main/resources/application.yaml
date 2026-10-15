@@ -10,11 +10,25 @@ spring:
   # 激活local配置文件
   profiles:
     active: local
+  # 将Session保存在Redis中，有效期100h
+  session:
+    store-type: redis
+    timeout: 360000
+  # Redis配置
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      ttl: 3600
 
 server:
   port: 8123
   servlet:
     context-path: /api
+    # cookie 配置有效期，时间同session一致
+    session:
+      cookie:
+        max-age: 360000
 
 # springdoc-openapi项目配置
 springdoc:
@@ -27,3 +41,35 @@ knife4j:
   enable: true
   setting:
     language: zh_cn
+
+
+
+# 以下配置皆已脱敏处理
+
+# AI
+#langchain4j:
+#  open-ai:
+#    chat-model:
+#      base-url: https://api.deepseek.com
+#      api-key: xxxxxx
+#      model-name: deepseek-flash
+#      log-requests: true
+#      log-responses: true
+#      max-tokens: 20480 #限制输出token上限，以防JSON 字符串被中途截断，导致解析失败
+#      strict-json-schema: true
+#      response-format: json_object
+#      max-retries: 0 #设置重试次数，这里仅为了省钱
+#    streaming-chat-model:
+#      base-url: https://api.deepseek.com
+#      api-key: xxxxxx
+#      model-name: deepseek-flash
+#      log-requests: true
+#      log-responses: true
+## 添加 COS 对象存储配置（需要从腾讯云获取）
+#cos:
+#  client:
+#    host: xxx.com
+#    secretId: xxxxId
+#    secretKey: xxxxKey
+#    region: ap-guangzhou
+#    bucket: code0platform-screenshots-1329473441

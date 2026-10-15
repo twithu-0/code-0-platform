@@ -1,13 +1,19 @@
 package com.twithu.code0platform.core;
 
+import cn.hutool.json.JSONUtil;
 import com.twithu.code0platform.ai.AiCodeGeneratorService;
-import com.twithu.code0platform.ai.model.HtmlCodeResult;
-import com.twithu.code0platform.ai.model.MultiFileCodeResult;
+import com.twithu.code0platform.ai.AiCodeGeneratorServiceFactory;
+import com.twithu.code0platform.ai.model.message.AiResponseMessage;
+import com.twithu.code0platform.ai.model.message.ToolExecutedMessage;
+import com.twithu.code0platform.ai.model.message.ToolRequestMessage;
 import com.twithu.code0platform.core.parser.CodeParserExecutor;
 import com.twithu.code0platform.core.saver.CodeFileSaverExecutor;
 import com.twithu.code0platform.exception.BusinessException;
 import com.twithu.code0platform.exception.ErrorCode;
 import com.twithu.code0platform.model.enums.CodeGenTypeEnum;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.service.TokenStream;
+import dev.langchain4j.service.tool.ToolExecution;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,7 +29,7 @@ import java.io.File;
 public class AiCodeGeneratorFacade {
 
     @Resource
-    private AiCodeGeneratorService aiCodeGeneratorService;
+    private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
 
 
     /**
@@ -32,13 +38,14 @@ public class AiCodeGeneratorFacade {
      * @param codeGenTypeEnum 生成类型
      * @return 保存的目录
      */
-    public File generateAndSaveCode(String userMessage, CodeGenTypeEnum codeGenTypeEnum){
+    public File generateAndSaveCode(String userMessage, CodeGenTypeEnum codeGenTypeEnum, Long appId){
+        AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId);
         if (codeGenTypeEnum == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "生成类型不能为空");
         }
         return switch (codeGenTypeEnum){
-            case HTML -> CodeFileSaverExecutor.executeSaver(aiCodeGeneratorService.generateHtmlCode(userMessage), CodeGenTypeEnum.HTML);
-            case MULTI_FILE -> CodeFileSaverExecutor.executeSaver(aiCodeGeneratorService.generateMultiFileCode(userMessage), CodeGenTypeEnum.MULTI_FILE);
+            case HTML -> CodeFileSaverExecutor.executeSaver(aiCodeGeneratorService.generateHtmlCode(userMessage), CodeGenTypeEnum.HTML, appId);
+            case MULTI_FILE -> CodeFileSaverExecutor.executeSaver(aiCodeGeneratorService.generateMultiFileCode(userMessage), CodeGenTypeEnum.MULTI_FILE, appId);
             default -> {
                 String errorMessage = "不支持的生成类型：" + codeGenTypeEnum.getValue();
                 throw new BusinessException(ErrorCode.PARAMS_ERROR, errorMessage);
@@ -53,30 +60,35 @@ public class AiCodeGeneratorFacade {
      * @param codeGenTypeEnum 生成类型
      * @return 保存的目录
      */
-    public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenTypeEnum){
+    public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenTypeEnum, Long appId){
+        AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId, codeGenTypeEnum);
         if (codeGenTypeEnum == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "生成类型不能为空");
         }
-        return switch (codeGenTypeEnum){
+        switch (codeGenTypeEnum){
             case HTML -> {
                 Flux<String> result = aiCodeGeneratorService.generateHtmlCodeStream(userMessage);
-                yield processCodeStream(result, codeGenTypeEnum);
+                return processCodeStream(result, codeGenTypeEnum, appId);
             }
             case MULTI_FILE -> {
                 Flux<String> result = aiCodeGeneratorService.generateMultiFileCodeStream(userMessage);
-                yield processCodeStream(result, codeGenTypeEnum);
+                return processCodeStream(result, codeGenTypeEnum, appId);
+            }
+            case VUE_PROJECT -> {
+                TokenStream tokenStream = aiCodeGeneratorService.generateVueProjectCodeStream(appId, userMessage);
+                return processTokenStream(tokenStream);
             }
             default -> {
                 String errorMessage = "不支持的生成类型：" + codeGenTypeEnum.getValue();
                 throw new BusinessException(ErrorCode.PARAMS_ERROR, errorMessage);
             }
-        };
+        }
     }
 
     /**
      * 通用流式代码处理方法
      */
-    private Flux<String> processCodeStream(Flux<String> codeStream, CodeGenTypeEnum codeGenTypeEnum){
+    private Flux<String> processCodeStream(Flux<String> codeStream, CodeGenTypeEnum codeGenTypeEnum, Long appId){
         StringBuilder codeBuilder = new StringBuilder();
         // 返回流式
         return codeStream
@@ -87,13 +99,46 @@ public class AiCodeGeneratorFacade {
                     try {
                         String completedCode = codeBuilder.toString();
                         Object parseResult = CodeParserExecutor.executeParser(completedCode, codeGenTypeEnum);
-                        File savedDir = CodeFileSaverExecutor.executeSaver(parseResult, codeGenTypeEnum);
+                        File savedDir = CodeFileSaverExecutor.executeSaver(parseResult, codeGenTypeEnum, appId);
                         log.info("保存代码成功，路径：{}", savedDir.getAbsolutePath());
                     } catch (Exception e) {
                         log.error("保存代码失败", e);
                     }
                 });
     }
+
+
+    /**
+     * 将 TokenStream 转换为 Flux<String>，并传递工具调用信息
+     *
+     * @param tokenStream TokenStream 对象
+     * @return Flux<String> 流式响应
+     */
+    private Flux<String> processTokenStream(TokenStream tokenStream) {
+        return Flux.create(sink -> {
+            tokenStream.onPartialResponse((String partialResponse) -> {
+                        AiResponseMessage aiResponseMessage = new AiResponseMessage(partialResponse);
+                        sink.next(JSONUtil.toJsonStr(aiResponseMessage));
+                    })
+                    .onPartialToolExecutionRequest((index, toolExecutionRequest) -> {
+                        ToolRequestMessage toolRequestMessage = new ToolRequestMessage(toolExecutionRequest);
+                        sink.next(JSONUtil.toJsonStr(toolRequestMessage));
+                    })
+                    .onToolExecuted((ToolExecution toolExecution) -> {
+                        ToolExecutedMessage toolExecutedMessage = new ToolExecutedMessage(toolExecution);
+                        sink.next(JSONUtil.toJsonStr(toolExecutedMessage));
+                    })
+                    .onCompleteResponse((ChatResponse response) -> {
+                        sink.complete();
+                    })
+                    .onError((Throwable error) -> {
+                        error.printStackTrace();
+                        sink.error(error);
+                    })
+                    .start();
+        });
+    }
+
 
 
     /*

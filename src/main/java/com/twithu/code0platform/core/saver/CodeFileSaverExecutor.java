@@ -13,10 +13,10 @@ public class CodeFileSaverExecutor {
     public static final HtmlCodeFileSaverTemplate htmlCodeFileSaverTemplate = new HtmlCodeFileSaverTemplate();
     public static final MultiFileCodeFileSaverTemplate multiFileCodeFileSaverTemplate = new MultiFileCodeFileSaverTemplate();
 
-    public static File executeSaver(Object codeResult, CodeGenTypeEnum codeGenTypeEnum){
+    public static File executeSaver(Object codeResult, CodeGenTypeEnum codeGenTypeEnum, Long appId){
         return switch (codeGenTypeEnum){
-            case HTML -> htmlCodeFileSaverTemplate.saveCode((HtmlCodeResult) codeResult);
-            case MULTI_FILE -> multiFileCodeFileSaverTemplate.saveCode((MultiFileCodeResult) codeResult);
+            case HTML -> htmlCodeFileSaverTemplate.saveCode((HtmlCodeResult) codeResult, appId);
+            case MULTI_FILE -> multiFileCodeFileSaverTemplate.saveCode((MultiFileCodeResult) codeResult, appId);
             default -> throw new BusinessException(ErrorCode.PARAMS_ERROR, "不支持的生成代码类型: " + codeGenTypeEnum);
         };
     }
