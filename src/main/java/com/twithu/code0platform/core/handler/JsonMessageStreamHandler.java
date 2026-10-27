@@ -8,6 +8,8 @@ import com.twithu.code0platform.ai.model.message.AiResponseMessage;
 import com.twithu.code0platform.ai.model.message.StreamMessage;
 import com.twithu.code0platform.ai.model.message.ToolExecutedMessage;
 import com.twithu.code0platform.ai.model.message.ToolRequestMessage;
+import com.twithu.code0platform.ai.tool.BaseTool;
+import com.twithu.code0platform.ai.tool.ToolManager;
 import com.twithu.code0platform.constant.AppConstant;
 import com.twithu.code0platform.core.builder.VueProjectBuilder;
 import com.twithu.code0platform.entity.User;
@@ -90,11 +92,13 @@ public class JsonMessageStreamHandler {
             case TOOL_REQUEST -> {
                 ToolRequestMessage toolRequestMessage = JSONUtil.toBean(chunk, ToolRequestMessage.class);
                 String toolId = toolRequestMessage.getId();
+                String toolName = toolRequestMessage.getName();
                 // 检查是否是第一次看到这个工具 ID
                 if (toolId != null && !seenToolIds.contains(toolId)) {
                     // 第一次调用这个工具，记录 ID 并完整返回工具信息
                     seenToolIds.add(toolId);
-                    return "\n\n[选择工具] 写入文件\n\n";
+                    BaseTool tool = ToolManager.getTool(toolName);
+                    return tool.generateToolRequestResponse();
                 } else {
                     // 不是第一次调用这个工具，直接返回空
                     return "";
@@ -102,21 +106,17 @@ public class JsonMessageStreamHandler {
             }
             case TOOL_EXECUTED -> {
                 ToolExecutedMessage toolExecutedMessage = JSONUtil.toBean(chunk, ToolExecutedMessage.class);
+                String toolName = toolExecutedMessage.getName();
                 JSONObject jsonObject = JSONUtil.parseObj(toolExecutedMessage.getArguments());
-                String relativeFilePath = jsonObject.getStr("relativeFilePath");
-                String suffix = FileUtil.getSuffix(relativeFilePath);
-                String content = jsonObject.getStr("content");
-                String result = String.format("""
-                        [工具调用] 写入文件 %s
-                        ```%s
-                        %s
-                        ```
-                        """, relativeFilePath, suffix, content);
-                // 输出前端和要持久化的内容
+                // 根据工具名称获取工具实例并生成对应的结果格式
+                BaseTool tool = ToolManager.getTool(toolName);
+                String result = tool.generateToolExecutedResult(jsonObject);
+                // 输出前端 和 要持久化的内容
                 String output = String.format("\n\n%s\n\n", result);
                 chatHistoryStringBuilder.append(output);
                 return output;
             }
+            case null -> {return "";}
             default -> {
                 log.error("不支持的消息类型: {}", typeEnum);
                 return "";

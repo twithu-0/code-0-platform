@@ -2,7 +2,7 @@ package com.twithu.code0platform.ai;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.twithu.code0platform.ai.tool.FileWriteTool;
+import com.twithu.code0platform.ai.tool.*;
 import com.twithu.code0platform.exception.BusinessException;
 import com.twithu.code0platform.exception.ErrorCode;
 import com.twithu.code0platform.model.enums.CodeGenTypeEnum;
@@ -103,7 +103,9 @@ public class AiCodeGeneratorServiceFactory {
                         .streamingChatModel(openAiStreamingChatModel)
                         // .chatMemory(chatMemory)
                         .chatMemoryProvider(memoryId -> chatMemory)
-                        .tools(new FileWriteTool())
+                        .tools(
+                                ToolManager.getAllTools()
+                        )
                         .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                                 toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()))
                         //找不到工具类的策略处理
