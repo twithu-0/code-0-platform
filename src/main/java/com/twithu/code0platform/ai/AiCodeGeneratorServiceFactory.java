@@ -7,6 +7,7 @@ import com.twithu.code0platform.exception.BusinessException;
 import com.twithu.code0platform.exception.ErrorCode;
 import com.twithu.code0platform.model.enums.CodeGenTypeEnum;
 import com.twithu.code0platform.service.ChatHistoryService;
+import com.twithu.code0platform.utils.SpringContextUtil;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
@@ -17,6 +18,7 @@ import dev.langchain4j.service.AiServices;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import net.bytebuddy.asm.Advice;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,7 +30,7 @@ import java.time.Duration;
 @Slf4j
 public class AiCodeGeneratorServiceFactory {
 
-    @Resource
+    @Resource(name = "openAiChatModel")
     private ChatModel chatModel;
 
     @Resource
@@ -97,10 +99,15 @@ public class AiCodeGeneratorServiceFactory {
         MessageWindowChatMemory chatMemory = getChatMemory(appId);
         // 从数据库加载历史对话到聊天记忆中
         chatHistoryService.loadChatHistoryToMemory(appId, chatMemory, 20);
-        return switch (codeGenType){
-            case VUE_PROJECT -> AiServices.builder(AiCodeGeneratorService.class)
+        return switch (codeGenType) {
+            case VUE_PROJECT -> {
+                // 使用多例的流式推理模型 解决并发问题
+                StreamingChatModel reasoningStreamingChatModelPrototype =
+                        SpringContextUtil.getBean("reasoningStreamingChatModelPrototype", StreamingChatModel.class);
+
+                yield AiServices.builder(AiCodeGeneratorService.class)
                         .chatModel(chatModel)
-                        .streamingChatModel(openAiStreamingChatModel)
+                        .streamingChatModel(reasoningStreamingChatModelPrototype)
                         // .chatMemory(chatMemory)
                         .chatMemoryProvider(memoryId -> chatMemory)
                         .tools(
@@ -108,16 +115,22 @@ public class AiCodeGeneratorServiceFactory {
                         )
                         .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                                 toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()))
-                        //找不到工具类的策略处理
+                        // 找不到工具类的策略处理
                         .build();
+            }
 
-            case HTML, MULTI_FILE ->
-                AiServices.builder(AiCodeGeneratorService.class)
-                    .chatModel(chatModel)
-                    .streamingChatModel(openAiStreamingChatModel)
-                    .chatMemory(chatMemory)
-                    .build();
-            default -> throw new BusinessException(ErrorCode.PARAMS_ERROR,"不支持的代码生成类型: " + codeGenType);
+            case HTML, MULTI_FILE -> {
+                // 使用多例的 StreamingChatModel 解决并发问题
+                StreamingChatModel streamingChatModelPrototype =
+                        SpringContextUtil.getBean("streamingChatModelPrototype", StreamingChatModel.class);
+
+                yield AiServices.builder(AiCodeGeneratorService.class)
+                        .chatModel(chatModel)
+                        .streamingChatModel(streamingChatModelPrototype)
+                        .chatMemory(chatMemory)
+                        .build();
+            }
+            default -> throw new BusinessException(ErrorCode.PARAMS_ERROR, "不支持的代码生成类型: " + codeGenType);
         };
     }
 

@@ -6,6 +6,7 @@ import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.twithu.code0platform.ai.AiCodeGenTypeRoutingService;
+import com.twithu.code0platform.ai.AiCodeGenTypeRoutingServiceFactory;
 import com.twithu.code0platform.annotation.AuthCheck;
 import com.twithu.code0platform.common.BaseResponse;
 import com.twithu.code0platform.common.DeleteRequest;
@@ -19,11 +20,14 @@ import com.twithu.code0platform.exception.ThrowUtils;
 import com.twithu.code0platform.model.dto.app.*;
 import com.twithu.code0platform.model.enums.CodeGenTypeEnum;
 import com.twithu.code0platform.model.vo.AppVO;
+import com.twithu.code0platform.ratelimiter.annotation.RateLimit;
+import com.twithu.code0platform.ratelimiter.enums.RateLimitType;
 import com.twithu.code0platform.service.ProjectDownloadService;
 import com.twithu.code0platform.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
@@ -55,7 +59,7 @@ public class AppController {
     @Resource
     private ProjectDownloadService projectDownloadService;
     @Resource
-    private AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+    private AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory;
 
     /**
      * 聊天生成代码
@@ -65,6 +69,7 @@ public class AppController {
      * @return 生成的代码
      */
     @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 请求过于频繁，请稍后再试") //限制一分钟5次
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId, @RequestParam String message, HttpServletRequest request){
         ThrowUtils.throwIf(appId == null || appId <= 0,ErrorCode.PARAMS_ERROR, "应用 id 无效");
         ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "提示语不能为空");
@@ -120,7 +125,8 @@ public class AppController {
         // 应用名称暂时为 initPrompt 前 12 位
         app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
         // 暂时设置为Vue项目生成
-        CodeGenTypeEnum codeGenTypeEnum = aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt);
+        AiCodeGenTypeRoutingService routingService = aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeRoutingService();
+        CodeGenTypeEnum codeGenTypeEnum = routingService.routeCodeGenType(initPrompt);
         app.setCodeGenType(codeGenTypeEnum.getValue());
         // 插入数据库
         boolean result = appService.save(app);
@@ -265,11 +271,16 @@ public class AppController {
     /**
      * 分页获取精选应用列表
      *
-     * @param appQueryRequest 查询请求
-     * @return 精选应用列表
+     * 给接口添加缓存
      */
     @PostMapping("/good/list/page/vo")
+    @Cacheable(
+            value = "good_app_page",
+            key = "T(com.twithu.code0platform.utils.CacheKeyUtil).generateKey(#appQueryRequest)",
+            condition = "#appQueryRequest.pageNum <= 10"
+    )
     public BaseResponse<Page<AppVO>> listGoodAppVOByPage(@RequestBody AppQueryRequest appQueryRequest) {
+
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
         // 限制每页最多 20 个
         long pageSize = appQueryRequest.getPageSize();
