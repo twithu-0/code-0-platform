@@ -116,7 +116,7 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
                     .eq(ChatHistory::getAppId, appId);
             long allChatCount = this.count(queryWrapper);
             if(allChatCount % 20 == 0){
-                // 用户每3次对话，进行AI总结压缩历史对话
+                // 每20次对话，进行AI总结压缩历史对话
                 AiCodeGeneratorService summaryAiCodeGeneratorService = aiCodeGeneratorServiceFactory.getSummaryAiCodeGeneratorService(appId);
                 String summaryChatHistory = summaryAiCodeGeneratorService.simplifyChatHistory("总结压缩历史对话");
                 // 清空历史对话

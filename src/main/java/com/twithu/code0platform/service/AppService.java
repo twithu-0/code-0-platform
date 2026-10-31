@@ -30,7 +30,7 @@ public interface AppService extends IService<App> {
      * @param message 生成提示词
      * @param loginUser 登录用户
      */
-    Flux<String> chatToGenCode(Long appId, String message, User loginUser);
+    Flux<String> chatToGenCode(Long appId, String message, User loginUser, boolean useAgent);
 
     String deployApp(Long appId, User loginUser);
 

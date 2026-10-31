@@ -24,7 +24,7 @@ import java.lang.reflect.Method;
 import java.time.Duration;
 
 @Aspect
-@Component
+@Component()
 @Slf4j
 public class RateLimitAspect {
     @Resource

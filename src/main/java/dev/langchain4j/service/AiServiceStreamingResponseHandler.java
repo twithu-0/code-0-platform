@@ -120,7 +120,15 @@ class AiServiceStreamingResponseHandler implements StreamingChatResponseHandler 
             for (ToolExecutionRequest toolExecutionRequest : aiMessage.toolExecutionRequests()) {
                 String toolName = toolExecutionRequest.name();
                 ToolExecutor toolExecutor = toolExecutors.get(toolName);
-                String toolExecutionResult = toolExecutor.execute(toolExecutionRequest, memoryId);
+                String toolExecutionResult;
+                if (toolExecutor == null) {
+                    ToolExecutionResultMessage hallucinationResult =
+                            context.toolService.applyToolHallucinationStrategy(toolExecutionRequest);
+                    toolExecutionResult = hallucinationResult.text();
+                    LOG.warn("AI 模型请求了不存在的工具: {}，已应用幻觉兜底策略", toolName);
+                } else {
+                    toolExecutionResult = toolExecutor.execute(toolExecutionRequest, memoryId);
+                }
                 ToolExecutionResultMessage toolExecutionResultMessage =
                         ToolExecutionResultMessage.from(toolExecutionRequest, toolExecutionResult);
                 addToMemory(toolExecutionResultMessage);

@@ -4,7 +4,6 @@ import com.twithu.code0platform.langgraph4j.tools.IllustrationTool;
 import com.twithu.code0platform.langgraph4j.tools.ImageSearchTool;
 import com.twithu.code0platform.langgraph4j.tools.MermaidDiagramTool;
 import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.Resource;
 import lombok.Setter;
@@ -17,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @Setter
 @ConfigurationProperties(prefix = "langchain4j.open-ai.chat-model")
-public class ImageCollectionServiceFactory {
+public class ImageCollectionPlanServiceFactory {
 
     @Resource(name = "openAiChatModel")
     private ChatModel chatModel;
@@ -40,7 +39,7 @@ public class ImageCollectionServiceFactory {
      * 创建图片收集 AI 服务
      */
     @Bean
-    public ImageCollectionService createImageCollectionService() {
+    public ImageCollectionPlanService createImageCollectionService() {
         // OpenAiChatModel model = OpenAiChatModel.builder()
         //         .baseUrl(baseUrl)
         //         .apiKey(apiKey)
@@ -48,13 +47,8 @@ public class ImageCollectionServiceFactory {
         //         .temperature(temperature)
         //         .strictJsonSchema(true)
         //         .build();
-        return AiServices.builder(ImageCollectionService.class)
+        return AiServices.builder(ImageCollectionPlanService.class)
                 .chatModel(chatModel)
-                .tools(
-                        imageSearchTool,
-                        mermaidDiagramTool,
-                        illustrationTool
-                )
                 .build();
     }
 }

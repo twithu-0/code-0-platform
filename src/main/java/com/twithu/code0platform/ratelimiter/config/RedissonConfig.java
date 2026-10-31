@@ -17,11 +17,11 @@ public class RedissonConfig {
     @Value("${spring.data.redis.port}")
     private Integer redisPort;
 
-    @Value("${spring.data.redis.password}")
-    private String redisPassword;
+    // @Value("${spring.data.redis.password}")
+    // private String redisPassword;
 
-    @Value("${spring.data.redis.database}")
-    private Integer redisDatabase;
+    // @Value("${spring.data.redis.database}")
+    // private Integer redisDatabase;
 
     @Bean
     public RedissonClient redissonClient() {
@@ -29,7 +29,7 @@ public class RedissonConfig {
         String address = "redis://" + redisHost + ":" + redisPort;
         SingleServerConfig singleServerConfig = config.useSingleServer()
                 .setAddress(address)
-                .setDatabase(redisDatabase)
+                .setDatabase(1)
                 .setConnectionMinimumIdleSize(1)
                 .setConnectionPoolSize(10)
                 .setIdleConnectionTimeout(30000)
@@ -38,9 +38,9 @@ public class RedissonConfig {
                 .setRetryAttempts(3)
                 .setRetryInterval(1500);
         // 如果有密码则设置密码
-        if (redisPassword != null && !redisPassword.isEmpty()) {
-            singleServerConfig.setPassword(redisPassword);
-        }
+        // if (redisPassword != null && !redisPassword.isEmpty()) {
+        //     singleServerConfig.setPassword(redisPassword);
+        // }
         return Redisson.create(config);
     }
 }

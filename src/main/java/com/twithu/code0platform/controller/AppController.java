@@ -69,12 +69,13 @@ public class AppController {
      * @return 生成的代码
      */
     @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 请求过于频繁，请稍后再试") //限制一分钟5次
-    public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId, @RequestParam String message, HttpServletRequest request){
+    @RateLimit(limitType = RateLimitType.USER, rate = 1, rateInterval = 60, message = "AI 请求过于频繁，请稍后再试") //限制一分钟5次
+    public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam Long appId, @RequestParam String message
+                                                       ,@RequestParam(defaultValue = "false") boolean useAgent,HttpServletRequest request){
         ThrowUtils.throwIf(appId == null || appId <= 0,ErrorCode.PARAMS_ERROR, "应用 id 无效");
         ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "提示语不能为空");
         User loginUser = userService.getLoginUser(request);
-        Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser);
+        Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser, useAgent);
         return contentFlux
                 .map(chunk -> {
                   //解决空格丢失问题，将内容包装成Json对象

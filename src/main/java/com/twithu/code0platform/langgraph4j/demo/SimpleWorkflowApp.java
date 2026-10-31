@@ -1,5 +1,6 @@
-package com.twithu.code0platform.langgraph4j;
+package com.twithu.code0platform.langgraph4j.demo;
 
+import com.twithu.code0platform.langgraph4j.state.WorkflowContext;
 import lombok.extern.slf4j.Slf4j;
 import org.bsc.langgraph4j.CompiledGraph;
 import org.bsc.langgraph4j.GraphRepresentation;
@@ -26,7 +27,8 @@ public class SimpleWorkflowApp {
      */
     static AsyncNodeAction<MessagesState<String>> makeNode(String message) {
         return node_async(state -> {
-            log.info("执行节点: {}", message);
+            WorkflowContext context = WorkflowContext.getContext(state);
+            log.info("执行节点: {} - {}", message);
             return Map.of("messages", message);
         });
     }

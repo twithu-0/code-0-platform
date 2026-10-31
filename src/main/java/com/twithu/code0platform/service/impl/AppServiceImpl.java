@@ -16,6 +16,7 @@ import com.twithu.code0platform.entity.User;
 import com.twithu.code0platform.exception.BusinessException;
 import com.twithu.code0platform.exception.ErrorCode;
 import com.twithu.code0platform.exception.ThrowUtils;
+import com.twithu.code0platform.langgraph4j.workflow.CodeGenWorkflow;
 import com.twithu.code0platform.mapper.AppMapper;
 import com.twithu.code0platform.model.dto.app.AppQueryRequest;
 import com.twithu.code0platform.model.enums.ChatHistoryMessageTypeEnum;
@@ -69,7 +70,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
     private ScreenshotService screenShotService;
 
     @Override
-    public Flux<String> chatToGenCode(Long appId, String message, User loginUser) {
+    public Flux<String> chatToGenCode(Long appId, String message, User loginUser, boolean useAgent) {
         // 参数校验
         ThrowUtils.throwIf(appId == null || appId < 0, ErrorCode.PARAMS_ERROR, "应用 id 错误");
         ThrowUtils.throwIf(StrUtil.isBlank(message), ErrorCode.PARAMS_ERROR, "提示词不能为空");
@@ -85,9 +86,14 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App>  implements AppS
         // 添加用户信息到对话历史记录
         chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
         // 调用 AI 生成代码
-        Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+        Flux<String> codeStream;
+        if (useAgent){
+            codeStream = new CodeGenWorkflow().executeWorkflowWithFlux(message, appId);
+        }else {
+            codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId, false);
+        }
         // 下游处理
-        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum);
+        return streamHandlerExecutor.doExecute(codeStream, chatHistoryService, appId, loginUser, codeGenTypeEnum, useAgent);
     }
 
     @Override
