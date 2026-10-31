@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.twithu.code0platform.ai.tool.*;
 import com.twithu.code0platform.exception.BusinessException;
 import com.twithu.code0platform.exception.ErrorCode;
+import com.twithu.code0platform.guardrail.PromptSafetyInputGuardrail;
 import com.twithu.code0platform.model.enums.CodeGenTypeEnum;
 import com.twithu.code0platform.service.ChatHistoryService;
 import com.twithu.code0platform.utils.SpringContextUtil;
@@ -13,16 +14,10 @@ import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
-import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.service.AiServices;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import net.bytebuddy.asm.Advice;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Lazy;
 
 import java.time.Duration;
 
@@ -90,8 +85,28 @@ public class AiCodeGeneratorServiceFactory {
 
     public AiCodeGeneratorService getAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType){
         // 第一次请求某个 appId 时，缓存中没有对应条目 → 调用 create 创建新的 AiCodeGeneratorService 实例 → 自动写入缓存 → 返回
-        String cacheKey  = buildCacheKey(appId,codeGenType);
+        String cacheKey  = buildCacheKey(appId,codeGenType,false);
         return serviceCache.get(cacheKey, id -> createAiCodeGeneratorService(appId, codeGenType));
+    }
+
+    public AiCodeGeneratorService getFixCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType){
+        // 第一次请求某个 appId 时，缓存中没有对应条目 → 调用 create 创建新的 AiCodeGeneratorService 实例 → 自动写入缓存 → 返回
+        String cacheKey  = buildCacheKey(appId,codeGenType,true);
+        return serviceCache.get(cacheKey, id -> createFixCodeService(appId, codeGenType));
+    }
+
+    private AiCodeGeneratorService createFixCodeService(long appId, CodeGenTypeEnum codeGenType) {
+        // 无状态修复：不挂记忆，磁盘是唯一事实源；
+        // 原始需求与跨轮上下文由修复指令携带，避免与生成会话共用记忆窗口
+        return AiServices.builder(AiCodeGeneratorService.class)
+                .chatModel(chatModel)
+                .tools(
+                        ToolManager.getAllTools()
+                )
+                // 找不到工具类的策略处理
+                .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
+                        toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()))
+                .build();
     }
 
     private AiCodeGeneratorService createAiCodeGeneratorService(long appId, CodeGenTypeEnum codeGenType) {
@@ -113,9 +128,10 @@ public class AiCodeGeneratorServiceFactory {
                         .tools(
                                 ToolManager.getAllTools()
                         )
+                        // 找不到工具类的策略处理
                         .hallucinatedToolNameStrategy(toolExecutionRequest -> ToolExecutionResultMessage.from(
                                 toolExecutionRequest, "Error: there is no tool called " + toolExecutionRequest.name()))
-                        // 找不到工具类的策略处理
+                        .inputGuardrails(new PromptSafetyInputGuardrail()) // 添加输入护轨
                         .build();
             }
 
@@ -154,8 +170,9 @@ public class AiCodeGeneratorServiceFactory {
     /**
      * 构造缓存键
      */
-    private String buildCacheKey(long appId, CodeGenTypeEnum codeGenType) {
-        return appId + "_" + codeGenType;
+    private String buildCacheKey(long appId, CodeGenTypeEnum codeGenType, boolean isFixService) {
+        String connect = isFixService ? "_fix_" : "_";
+        return appId + connect + codeGenType;
     }
 
 
